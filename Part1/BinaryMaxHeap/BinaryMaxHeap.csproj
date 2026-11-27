@@ -7,8 +7,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Этот файл из архива преподавателя ссылается на пространство имён Trees (BSTNode), которого в архиве нет,
-         поэтому он не компилируется. Кучей он не используется - исключаем из сборки. -->
     <Compile Remove="DataStructures\Common\Comparers.cs" />
   </ItemGroup>
 
