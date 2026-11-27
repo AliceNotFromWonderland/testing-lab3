@@ -1,0 +1,186 @@
+# Смоук-тесты для Visual Studio (встроенный HTTP-клиент, VS 2022 версии 17.8 и новее).
+# Запуск: запустить сервис (F5), открыть этот файл и нажимать зелёную стрелку слева от каждого запроса СВЕРХУ ВНИЗ.
+# Токен и id подписок подставляются автоматически из ответов предыдущих запросов.
+
+@baseUrl = http://localhost:5080
+
+### 1. Проверка работоспособности (ожидаем 200)
+GET {{baseUrl}}/health
+
+### 2. Регистрация (ожидаем 201)
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{ "email": "anna@example.com", "password": "Secret123" }
+
+### 3. Повторная регистрация того же email (ожидаем 409)
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{ "email": "ANNA@example.com", "password": "Secret123" }
+
+### 4. Некорректный email (ожидаем 400)
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{ "email": "not-an-email", "password": "Secret123" }
+
+### 5. Короткий пароль (ожидаем 400)
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{ "email": "bob@example.com", "password": "abc1" }
+
+### 6. Неверный пароль при входе (ожидаем 401)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "anna@example.com", "password": "Wrong12345" }
+
+### 7. Успешный вход (ожидаем 200)
+# @name login
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "anna@example.com", "password": "Secret123" }
+
+###
+@token = {{login.response.body.$.token}}
+
+### 8. Список подписок без токена (ожидаем 401)
+GET {{baseUrl}}/api/subscriptions
+
+### 9. Создание подписки Netflix (ожидаем 201)
+# @name createNetflix
+POST {{baseUrl}}/api/subscriptions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "Netflix", "price": 999, "period": "Month", "startDate": "2026-10-01", "comment": "семейный тариф" }
+
+###
+@netflixId = {{createNetflix.response.body.$.id}}
+
+### 10. Создание подписки с 31 января, проверка конца месяца (ожидаем 201)
+# @name createYandex
+POST {{baseUrl}}/api/subscriptions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "Яндекс Плюс", "price": 299, "period": "Month", "startDate": "2026-01-31" }
+
+###
+@yandexId = {{createYandex.response.body.$.id}}
+
+### 11. Отрицательная цена и нет названия (ожидаем 400)
+POST {{baseUrl}}/api/subscriptions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "price": -5, "period": "Month", "startDate": "2026-10-01" }
+
+### 12. Неизвестный период (ожидаем 400)
+POST {{baseUrl}}/api/subscriptions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "X", "price": 10, "period": "Decade", "startDate": "2026-10-01" }
+
+### 13. Список всех подписок (ожидаем 200)
+GET {{baseUrl}}/api/subscriptions
+Authorization: Bearer {{token}}
+
+### 14. Список только активных (ожидаем 200)
+GET {{baseUrl}}/api/subscriptions?status=Active
+Authorization: Bearer {{token}}
+
+### 15. Одна подписка по id (ожидаем 200)
+GET {{baseUrl}}/api/subscriptions/{{netflixId}}
+Authorization: Bearer {{token}}
+
+### 16. Несуществующий id (ожидаем 404)
+GET {{baseUrl}}/api/subscriptions/00000000-0000-0000-0000-000000000000
+Authorization: Bearer {{token}}
+
+### 17. Изменение цены (ожидаем 200)
+PUT {{baseUrl}}/api/subscriptions/{{netflixId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "Netflix", "price": 1199, "period": "Month", "startDate": "2026-10-01" }
+
+### 18. Приостановить Яндекс Плюс, nextPaymentDate должен стать null (ожидаем 200)
+PATCH {{baseUrl}}/api/subscriptions/{{yandexId}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "status": "Paused" }
+
+### 19. Возобновить Яндекс Плюс (ожидаем 200)
+PATCH {{baseUrl}}/api/subscriptions/{{yandexId}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "status": "Active" }
+
+### 20. Расходы за 2026 год (ожидаем 200)
+GET {{baseUrl}}/api/analytics/expenses?from=2026-01-01&to=2026-12-31
+Authorization: Bearer {{token}}
+
+### 21. Период задан наоборот (ожидаем 400)
+GET {{baseUrl}}/api/analytics/expenses?from=2026-12-31&to=2026-01-01
+Authorization: Bearer {{token}}
+
+### 22. Прогноз на 30 дней (ожидаем 200)
+GET {{baseUrl}}/api/analytics/forecast
+Authorization: Bearer {{token}}
+
+### 23. Отменить Netflix (ожидаем 200, появится endDate)
+PATCH {{baseUrl}}/api/subscriptions/{{netflixId}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "status": "Cancelled" }
+
+### 24. Возобновить отменённую (ожидаем 400)
+PATCH {{baseUrl}}/api/subscriptions/{{netflixId}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "status": "Active" }
+
+### 25. Второй пользователь: регистрация (ожидаем 201)
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{ "email": "boris@example.com", "password": "Password99" }
+
+### 26. Второй пользователь: вход (ожидаем 200)
+# @name login2
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "boris@example.com", "password": "Password99" }
+
+###
+@token2 = {{login2.response.body.$.token}}
+
+### 27. Второй пользователь читает чужую подписку (ожидаем 404)
+GET {{baseUrl}}/api/subscriptions/{{yandexId}}
+Authorization: Bearer {{token2}}
+
+### 28. Второй пользователь удаляет чужую подписку (ожидаем 404)
+DELETE {{baseUrl}}/api/subscriptions/{{yandexId}}
+Authorization: Bearer {{token2}}
+
+### 29. Удаление своей подписки (ожидаем 204)
+DELETE {{baseUrl}}/api/subscriptions/{{netflixId}}
+Authorization: Bearer {{token}}
+
+### 30. Выход (ожидаем 204)
+POST {{baseUrl}}/api/auth/logout
+Authorization: Bearer {{token}}
+
+### 31. Старый токен больше не работает (ожидаем 401)
+GET {{baseUrl}}/api/subscriptions
+Authorization: Bearer {{token}}
